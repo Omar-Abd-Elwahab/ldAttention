@@ -117,7 +117,7 @@ python -m pytest tests/
 python examples/minimal_integration.py
 ```
 
-The recorded environment (Python 3.12, PyTorch 2.11.0+cu128, CUDA 12.8, NumPy 2.5.4, msprime 1.4.4, NVIDIA RTX 2060) passed all 32 tests, including eight CUDA tests.
+The recorded environment (Python 3.12, PyTorch 2.11.0+cu128, CUDA 12.8, NumPy 2.5.4, msprime 1.4.4, NVIDIA RTX 2060) passed all 32 tests, including eight CUDA tests. Without a GPU the eight CUDA tests are skipped; the CPU suite, the example and the reproduction of `analysis_summary.json` run on every push.
 
 ## Reproduce the manuscript
 
