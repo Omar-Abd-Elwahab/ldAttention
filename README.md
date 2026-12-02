@@ -1,6 +1,7 @@
 # LDAttention
 
 [![tests](https://github.com/Omar-Abd-Elwahab/ldAttention/actions/workflows/tests.yml/badge.svg)](https://github.com/Omar-Abd-Elwahab/ldAttention/actions/workflows/tests.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24735999.svg)](https://doi.org/10.5281/zenodo.24735999)
 
 **A transformer-based framework for linkage-disequilibrium-aware genomic analysis.**
 
@@ -152,7 +153,7 @@ Please cite the article once published:
 
 > Abdelwahab O, Torkamaneh D. LDAttention: A transformer-based framework for linkage-disequilibrium-aware genomic analysis. (2026, submitted)
 
-and this software release (see [`CITATION.cff`](CITATION.cff)): DOI `10.5281/zenodo.XXXXXXXX` (v0.2.0).
+and this software release (see [`CITATION.cff`](CITATION.cff)): [doi:10.5281/zenodo.24735999](https://doi.org/10.5281/zenodo.24735999) (v0.2.0). The concept DOI [10.5281/zenodo.23025823](https://doi.org/10.5281/zenodo.23025823) always resolves to the latest version.
 
 ## License
 

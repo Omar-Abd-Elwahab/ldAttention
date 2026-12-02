@@ -14,7 +14,14 @@ authors:
     given-names: Davoud
     affiliation: "Université Laval"
 license: MIT
-doi: "10.5281/zenodo.XXXXXXXX"
+doi: "10.5281/zenodo.24735999"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24735999"
+    description: "Archived snapshot of version 0.2.0"
+  - type: doi
+    value: "10.5281/zenodo.23025823"
+    description: "Concept DOI for all versions; resolves to the latest version"
 repository-code: "https://github.com/Omar-Abd-Elwahab/ldAttention"
 abstract: >-
   LDAttention is a reusable PyTorch attention layer that learns linkage
