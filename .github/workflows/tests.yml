@@ -1,0 +1,52 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyTorch (CPU) and the package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ".[exp,dev]"
+      - name: Unit and regression tests
+        run: python -m pytest tests/ -q -rs
+      - name: Integration example
+        run: python examples/minimal_integration.py
+      - name: Reproduce the manuscript summary from the stored results
+        run: |
+          cp results_corrected_gpu/analysis_summary.json /tmp/reference_summary.json
+          python scripts/summarize_corrected.py
+          python - <<'PY'
+          import json, math
+          ref = json.load(open("/tmp/reference_summary.json"))
+          new = json.load(open("results_corrected_gpu/analysis_summary.json"))
+          def walk(a, b, path="$"):
+              if isinstance(a, dict):
+                  assert isinstance(b, dict) and a.keys() == b.keys(), path
+                  for k in a: walk(a[k], b[k], f"{path}.{k}")
+              elif isinstance(a, list):
+                  assert isinstance(b, list) and len(a) == len(b), path
+                  for i, (x, y) in enumerate(zip(a, b)): walk(x, y, f"{path}[{i}]")
+              elif isinstance(a, float):
+                  assert math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12), (path, a, b)
+              else:
+                  assert a == b, (path, a, b)
+          walk(ref, new)
+          print("analysis_summary.json reproduced")
+          PY
+      - name: Manuscript figures
+        run: |
+          python scripts/make_manuscript_figures.py results_corrected_gpu/analysis_summary.json \
+            docs/figures/architecture.png results_corrected_gpu/figures/structure.png /tmp/figs
+          ls /tmp/figs

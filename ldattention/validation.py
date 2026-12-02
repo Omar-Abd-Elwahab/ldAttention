@@ -36,6 +36,7 @@ from ldattention.tasks.imputation import LDAwareImputationModel
 class RunConfig:
     """One experiment configuration (a point in the ablation grid)."""
 
+    checkpoint_path: str | None = None
     name: str = "both"
     use_distance_bias: bool = True
     use_genotype_bias: bool = True
@@ -259,7 +260,11 @@ def pearson(a: np.ndarray, b: np.ndarray) -> float:
 def _rankdata(x: np.ndarray) -> np.ndarray:
     order = np.argsort(x, kind="stable")
     ranks = np.empty_like(order, dtype=np.float64)
-    ranks[order] = np.arange(len(x), dtype=np.float64)
+    sorted_x = np.asarray(x)[order]
+    starts = np.r_[0, np.flatnonzero(sorted_x[1:] != sorted_x[:-1]) + 1]
+    ends = np.r_[starts[1:], len(x)]
+    for start, end in zip(starts, ends):
+        ranks[order[start:end]] = (start + end - 1) / 2.0
     return ranks
 
 
@@ -344,6 +349,42 @@ def haplotypes_for(haplotypes: np.ndarray, idx: np.ndarray) -> np.ndarray:
     """The two haplotype rows backing each selected individual."""
     rows = np.concatenate([2 * idx, 2 * idx + 1])
     return haplotypes[np.sort(rows)]
+
+
+def dataset_overlap_diagnostics(train_data, test_data) -> dict[str, float | int]:
+    """Describe genetic similarity despite disjoint individual identifiers.
+
+    Short simulated windows can have identical genotype patterns in different
+    sampled individuals. These post-split diagnostics do not alter the split,
+    training, or model selection.
+    """
+    train = train_data["labels"].cpu().numpy().astype(np.uint8)
+    test = test_data["labels"].cpu().numpy().astype(np.uint8)
+    train_keys = {row.tobytes() for row in train}
+    exact = np.array([row.tobytes() in train_keys for row in test])
+    nearest = np.array([(train != row).mean(axis=1).min() for row in test])
+    phased_train = train_data["features"].cpu().numpy().astype(np.uint8)
+    phased_test = test_data["features"].cpu().numpy().astype(np.uint8)
+    phased_keys = {row.tobytes() for row in phased_train}
+    return {"unique_training_genotype_patterns": len(train_keys),
+            "test_genotype_pattern_seen_fraction": float(exact.mean()),
+            "test_phased_pattern_seen_fraction": float(np.mean([row.tobytes() in phased_keys for row in phased_test])),
+            "test_nearest_training_genotype_hamming_median": float(np.median(nearest))}
+
+
+def pattern_stratified_accuracy(train_data, test_data, evaluation) -> dict[str, float | int]:
+    """Post hoc recovery accuracy for known versus novel complete genotypes."""
+    train = train_data["labels"].cpu().numpy().astype(np.uint8)
+    test = test_data["labels"].cpu().numpy().astype(np.uint8)
+    keys = {row.tobytes() for row in train}
+    seen = np.array([row.tobytes() in keys for row in test])
+    entry_seen = seen[evaluation["individuals"]]
+    result = {}
+    for name, select in (("seen", entry_seen), ("novel", ~entry_seen)):
+        correct = evaluation["correct"][select]
+        result[f"accuracy_{name}_genotype_pattern"] = float(correct.mean()) if len(correct) else float("nan")
+        result[f"masked_entries_{name}_genotype_pattern"] = len(correct)
+    return result
 
 
 def minor_allele_freq(haplotypes: np.ndarray) -> np.ndarray:
@@ -449,6 +490,7 @@ def evaluate_model(
     n = features.shape[0]
     correct_flags: list[torch.Tensor] = []
     site_ids: list[torch.Tensor] = []
+    individual_ids: list[torch.Tensor] = []
     dosage_pred: list[torch.Tensor] = []
     dosage_true: list[torch.Tensor] = []
     class_values = torch.arange(3, dtype=torch.float32, device=features.device)
@@ -472,6 +514,7 @@ def evaluate_model(
             probs = logits.softmax(dim=-1)
             correct_flags.append((logits.argmax(-1)[sub_mask] == labs[sub_mask]).to(torch.float32))
             site_ids.append(sub_mask.nonzero(as_tuple=True)[1])
+            individual_ids.append(start + sub_mask.nonzero(as_tuple=True)[0])
             dosage_pred.append((probs * class_values).sum(-1)[sub_mask])
             dosage_true.append(labs[sub_mask].to(torch.float32))
 
@@ -484,6 +527,7 @@ def evaluate_model(
         "dosage_r2": float(pearson(pred, true) ** 2) if flags.size else 0.0,
         "correct": flags,
         "sites": sites,
+        "individuals": torch.cat(individual_ids).cpu().numpy(),
     }
 
 
@@ -574,6 +618,12 @@ def train_model(
 
     if best_state is not None:
         model.load_state_dict(best_state)
+    if cfg.checkpoint_path:
+        from pathlib import Path
+        checkpoint = Path(cfg.checkpoint_path)
+        checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"state_dict": model.state_dict(), "config": cfg.to_dict(),
+                    "best_epoch": best_epoch, "validation_accuracy": best_val}, checkpoint)
     return {"train_accuracy": train_acc, "val_accuracy": max(best_val, 0.0), "best_epoch": best_epoch}
 
 
@@ -592,8 +642,8 @@ def extract_mean_attention(model, data, batch_size, use_population, pop_filter=N
         pop_id = pop[start : start + batch_size] if use_population else None
         _, attns = model(feats, poss, population_id=pop_id, need_weights=True)
         for a in attns:
-            attn_sum += a.mean(dim=(0, 1))
-            count += 1
+            attn_sum += a.sum(dim=0).mean(dim=0)
+            count += a.shape[0]
     attn = (attn_sum / max(count, 1)).cpu().numpy()
     return 0.5 * (attn + attn.T)
 
@@ -623,8 +673,8 @@ def extract_mean_bias(model, data, batch_size, use_population, pop_filter=None, 
             # fused path deliberately skips; without it the hook sees nothing.
             model(feats, poss, population_id=pop_id, need_weights=True)
             for b in captured:
-                bias_sum += b.mean(dim=(0, 1))
-                count += 1
+                bias_sum += b.sum(dim=0).mean(dim=0)
+                count += b.shape[0]
         bias = (bias_sum / max(count, 1)).cpu().numpy()
     finally:
         for h in handles:
@@ -685,6 +735,14 @@ def run_config(cfg: RunConfig, seed: int, device: torch.device, verbose: bool = 
         cfg.block_missing, cfg.block_len,
     )
 
+    if cfg.checkpoint_path:
+        from pathlib import Path
+        mask_path = Path(cfg.checkpoint_path).with_suffix(".masks.pt")
+        mask_path.parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"train_indices": train_idx, "validation_indices": val_idx,
+                    "test_indices": test_idx, "validation_masks": val_masks, "test_masks": test_masks,
+                    "sweep_masks": {rate: make_eval_masks(test_data["features"].shape[0], n_sites, rate, cfg.n_eval_repeats, seed + 7717, device, cfg.block_missing, cfg.block_len) for rate in cfg.mask_rate_sweep}}, mask_path)
+
     model = LDAwareImputationModel(
         input_dim=3 if cfg.use_missing_channel else 2,
         hidden_dim=cfg.hidden_dim,
@@ -735,7 +793,7 @@ def run_config(cfg: RunConfig, seed: int, device: torch.device, verbose: bool = 
     sweep: list[dict[str, float]] = []
     for rate in cfg.mask_rate_sweep:
         masks = make_eval_masks(
-            test_data["features"].shape[0], n_sites, rate, cfg.n_eval_repeats, seed + 4231, device,
+            test_data["features"].shape[0], n_sites, rate, cfg.n_eval_repeats, seed + 7717, device,
             cfg.block_missing, cfg.block_len,
         )
         model_eval = evaluate_model(model, test_data, masks, cfg, use_pop_model)
@@ -787,8 +845,25 @@ def run_config(cfg: RunConfig, seed: int, device: torch.device, verbose: bool = 
         attn_mats.append(attn)
         bias_mats.append(bias)
 
+    # A separate representation check uses unseen individuals. The LD
+    # reference still comes only from training haplotypes. This is distinct
+    # from the masked predictive evaluation and is never used for selection.
+    heldout_attn = extract_mean_attention(
+        model, test_data, cfg.batch_size, use_pop_model,
+        use_missing_channel=cfg.use_missing_channel,
+    )
+    heldout_flat = upper_offdiag(heldout_attn)
+    reference_flat = upper_offdiag(r2_train)
+
     return {
+        "evaluation_protocol": 2,
+        **dataset_overlap_diagnostics(train_data, test_data),
+        **pattern_stratified_accuracy(train_data, test_data, test_eval),
         "config": cfg.name,
+        "actual_test_mask_fraction": float(torch.stack(test_masks).float().mean().item()),
+        "heldout_attention_vs_r2_pearson": pearson(heldout_flat, reference_flat),
+        "heldout_attention_vs_r2_spearman": spearman(heldout_flat, reference_flat),
+        "heldout_attention_vs_r2_partial_pearson": partial_pearson(heldout_flat, reference_flat, dist_flat),
         "seed": seed,
         "imputation_accuracy": test_eval["accuracy"],
         "dosage_r2": test_eval["dosage_r2"],
@@ -819,5 +894,7 @@ def run_config(cfg: RunConfig, seed: int, device: torch.device, verbose: bool = 
         "_r2_matrix": r2_mats[0],
         "_attention_matrix": attn_mats[0],
         "_bias_matrix": bias_mats[0],
+        "_heldout_attention_matrix": heldout_attn,
         "_abs_dist": abs_dist,
     }
+

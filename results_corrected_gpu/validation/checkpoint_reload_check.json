@@ -1,0 +1,11 @@
+{
+  "seed": 0,
+  "all_four_arms_share_splits_and_masks": true,
+  "primary_sweep_at_same_rate_identical": true,
+  "structural_arrays_finite_symmetric": true,
+  "checkpoint_sha256": "c87d683766c898249ad25a0ba1dcac39bf17729a90aaef49fc151a69e3e36c5e",
+  "selected_epoch": 240,
+  "cpu_reloaded_accuracy": 0.978884220123291,
+  "gpu_saved_accuracy": 0.978884220123291,
+  "absolute_difference": 0.0
+}

@@ -1,0 +1,26 @@
+{
+  "evaluation_protocol": 2,
+  "experiment": "window",
+  "device": "cuda",
+  "device_name": "NVIDIA GeForce RTX 2060",
+  "torch_version": "2.11.0+cu128",
+  "cuda_version": "12.8",
+  "n_seeds": 1,
+  "seed_start": 0,
+  "windows": "512",
+  "window_epochs": {
+    "512": 300
+  },
+  "window_batch": {
+    "128": 128,
+    "256": 128,
+    "512": 64,
+    "1024": 48
+  },
+  "use_amp": true,
+  "chrom_sites": 256,
+  "chrom_epochs": 150,
+  "n_chrom": 6,
+  "n_train_chrom": 4,
+  "total_seconds": 696.6077125072479
+}

@@ -79,7 +79,7 @@ METRIC_KEYS = [
     "distance_baseline_vs_r2_pearson",
 ]
 
-_MATRIX_KEYS = ("_r2_matrix", "_attention_matrix", "_bias_matrix", "_abs_dist")
+_MATRIX_KEYS = ("_r2_matrix", "_attention_matrix", "_bias_matrix", "_abs_dist", "_heldout_attention_matrix")
 
 # Both LDAttention (+Bias) and LDAttention alone need the accuracy-vs-missingness
 # curve so Figure 4A can show all five methods. Explicit-LD is refitted per rate.
@@ -355,6 +355,7 @@ def main() -> None:
         )
 
     meta = {
+        "evaluation_protocol": 2,
         "seeds": seeds,
         "device": device.type,
         "device_name": device_name,
@@ -451,3 +452,4 @@ def parse_args() -> argparse.Namespace:
 
 if __name__ == "__main__":
     main()
+

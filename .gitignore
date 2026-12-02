@@ -29,8 +29,6 @@ results_stale_backup/
 
 # Conference poster / talk — kept locally, not part of this repository
 poster/
-abstract_eccb.docx
-abstract_eccb_omar.docx
 scripts/poster_layout.py
 scripts/make_poster_figures.py
 scripts/build_poster.py
@@ -41,3 +39,24 @@ scripts/make_mock_results.py
 
 # Manuscript drafts and Word builds — kept private until preprint/submission
 manuscript/
+
+# Superseded or partial runs, kept locally only
+results/
+results_large/*
+!results_large/config.json
+results_small/
+results_scale/
+results_corrected_smoke/
+results_corrected_full/
+docs/figures_corrected_gpu/
+
+# Model weights are attached to the GitHub release, not tracked in git
+results_corrected_gpu/checkpoints/*.pt
+!results_corrected_gpu/checkpoints/*.masks.pt
+results_corrected_gpu/capacity_control/checkpoints/*.pt
+!results_corrected_gpu/capacity_control/checkpoints/*.masks.pt
+results_corrected_gpu/validation/manuscript_build_audit.json
+
+# Release staging and local documents
+_release/
+*.docx

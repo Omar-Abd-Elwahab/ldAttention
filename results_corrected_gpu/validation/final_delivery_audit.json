@@ -1,0 +1,39 @@
+{
+  "original_unchanged_sha256": "d17641cf3209e702c91c9f6f7408087d0301348adb2fcb8b19f5246a5929dfff",
+  "docx_sha256": "a77556b06edc7ff62a28f8df060b44b08552b9babdbf43182289fa82e979255f",
+  "analysis_summary_sha256": "d7b8631253a5c41d766713c7cb1d259606b7809a0d0d38f47178a86455a99c20",
+  "figures_inline": 7,
+  "tables": 2,
+  "native_display_equations": 2,
+  "rendered_pages": 11,
+  "every_page_visually_inspected": true,
+  "render_engine": "Microsoft Word native PDF export then pypdfium2 1.7x rasterization",
+  "canonical_renderer_limitation": "LibreOffice soffice.exe absent; diagnosed from renderer log",
+  "layout": "Black Times New Roman title without border; readable figures and equations; intact tables; captions kept with figures",
+  "no_unresolved_placeholders_or_tracked_edits": true,
+  "davoud_comment_ids_addressed": [
+    25,
+    26,
+    38,
+    39,
+    40,
+    41,
+    45
+  ],
+  "inline_introduction_notes_addressed": 2,
+  "benchmark_counts": {
+    "primary": 24,
+    "cohort": 12,
+    "strong_rate_rows": 30,
+    "window_rows": 24,
+    "transfer_rows": 162,
+    "capacity_models": 12,
+    "checkpoints": 99
+  },
+  "tests_passed": 32,
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "driver": "621.01",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "source_original_in_archive": false
+}

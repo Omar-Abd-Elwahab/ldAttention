@@ -52,6 +52,8 @@ from ldattention.validation import (  # noqa: E402
     RunConfig,
     _maf_stratified_accuracy,
     build_dataset,
+    dataset_overlap_diagnostics,
+    pattern_stratified_accuracy,
     compute_true_r2,
     evaluate_model,
     extract_mean_attention,
@@ -180,7 +182,11 @@ WINDOW_COLUMNS = [
     "model_minus_top8", "model_minus_top64",
     "accuracy_maf_low", "accuracy_maf_mid", "accuracy_maf_high",
     "attention_vs_r2_pearson", "attention_vs_r2_partial_pearson",
-    "train_seconds", "peak_gb",
+    "train_seconds", "peak_gb", "unique_training_genotype_patterns",
+    "test_genotype_pattern_seen_fraction", "test_phased_pattern_seen_fraction",
+    "test_nearest_training_genotype_hamming_median", "accuracy_seen_genotype_pattern",
+    "accuracy_novel_genotype_pattern", "masked_entries_seen_genotype_pattern",
+    "masked_entries_novel_genotype_pattern",
 ]
 
 
@@ -192,7 +198,7 @@ def run_window(args, device: torch.device, out_dir: Path) -> None:
         epochs = args.epochs or WINDOW_EPOCHS.get(n_sites, 150)
         batch_size = WINDOW_BATCH.get(n_sites, 16)
 
-        for seed in range(args.n_seeds):
+        for seed in range(args.seed_start, args.seed_start + args.n_seeds):
             cfg = _base_config(n_sites, epochs, batch_size)
             rng = np.random.default_rng(seed)
             torch.manual_seed(seed)
@@ -221,6 +227,13 @@ def run_window(args, device: torch.device, out_dir: Path) -> None:
                 seed + 7717, device, cfg.block_missing, cfg.block_len,
             )
 
+            if args.checkpoint_dir:
+                artifact = Path(args.checkpoint_dir) / f"window_{n_sites}_{seed}.masks.pt"
+                artifact.parent.mkdir(parents=True, exist_ok=True)
+                torch.save({"train_indices": train_idx, "validation_indices": val_idx,
+                            "test_indices": test_idx, "validation_masks": val_masks,
+                            "test_masks": test_masks, "positions": positions}, artifact)
+
             # Controls do not depend on the model, so they are fit once per
             # (window, seed) and scored against both arms on identical entries.
             majority = majority_baseline(train_data["labels"], test_data["labels"], test_masks)
@@ -235,16 +248,19 @@ def run_window(args, device: torch.device, out_dir: Path) -> None:
                 cfg.name, cfg.use_distance_bias, cfg.use_genotype_bias = arm, dist_bias, geno_bias
                 torch.manual_seed(seed)
                 gen = torch.Generator(device=device).manual_seed(seed)
+                if args.checkpoint_dir:
+                    cfg.checkpoint_path = str(Path(args.checkpoint_dir) / f"window_{n_sites}_{seed}_{arm}.pt")
                 model = _model(cfg, device)
 
-                torch.cuda.reset_peak_memory_stats()
+                if device.type == "cuda":
+                    torch.cuda.reset_peak_memory_stats()
                 started = time.time()
                 fit = train_model(
                     model, train_data, cfg, gen, use_population=False,
                     val_data=val_data, val_masks=val_masks,
                 )
                 train_seconds = time.time() - started
-                peak_gb = torch.cuda.max_memory_allocated() / 2**30
+                peak_gb = torch.cuda.max_memory_allocated() / 2**30 if device.type == "cuda" else None
 
                 ev = evaluate_model(model, test_data, test_masks, cfg, use_population=False)
                 attn_r, attn_partial = _attention_corr(model, train_data, r2_train, abs_dist, n_sites)
@@ -252,6 +268,8 @@ def run_window(args, device: torch.device, out_dir: Path) -> None:
                 top64 = min(64, n_sites - 1)
                 row = {
                     "n_sites": n_sites, "span_bp": round(span_bp), "arm": arm, "seed": seed,
+                    **dataset_overlap_diagnostics(train_data, test_data),
+                    **pattern_stratified_accuracy(train_data, test_data, ev),
                     "epochs": epochs, "batch_size": batch_size, "best_epoch": fit["best_epoch"],
                     "accuracy": ev["accuracy"], "dosage_r2": ev["dosage_r2"],
                     "majority": majority["accuracy"],
@@ -262,7 +280,7 @@ def run_window(args, device: torch.device, out_dir: Path) -> None:
                     **_maf_stratified_accuracy(ev["correct"], ev["sites"], maf),
                     "attention_vs_r2_pearson": attn_r,
                     "attention_vs_r2_partial_pearson": attn_partial,
-                    "train_seconds": round(train_seconds, 1), "peak_gb": round(peak_gb, 2),
+                    "train_seconds": round(train_seconds, 1), "peak_gb": round(peak_gb, 2) if peak_gb is not None else None,
                 }
                 writer.add(row)
                 print(
@@ -270,7 +288,7 @@ def run_window(args, device: torch.device, out_dir: Path) -> None:
                     f"acc={row['accuracy']:.4f} top8={row['explicit_ld_top8']:.4f} "
                     f"top{top64}={row['explicit_ld_top64']:.4f} "
                     f"d8={row['model_minus_top8']:+.4f} d{top64}={row['model_minus_top64']:+.4f} "
-                    f"attn~r2={attn_r:+.3f} peak={peak_gb:.1f}GB ({train_seconds:.0f}s)",
+                    f"attn~r2={attn_r:+.3f} peak={peak_gb}GB ({train_seconds:.0f}s)",
                     flush=True,
                 )
                 del model
@@ -297,7 +315,7 @@ def run_chromosome(args, device: torch.device, out_dir: Path) -> None:
     batch_size = WINDOW_BATCH.get(n_sites, 32)
     n_chrom, n_train_chrom = args.n_chrom, args.n_train_chrom
 
-    for seed in range(args.n_seeds):
+    for seed in range(args.seed_start, args.seed_start + args.n_seeds):
         cfg = _base_config(n_sites, epochs, batch_size, position_frequencies=args.pos_freq)
         rng = np.random.default_rng(seed)
         generator = torch.Generator(device=device).manual_seed(seed)
@@ -331,6 +349,13 @@ def run_chromosome(args, device: torch.device, out_dir: Path) -> None:
             len(test_idx), n_sites, cfg.mask_rate, cfg.n_eval_repeats, seed + 7717,
             device, cfg.block_missing, cfg.block_len,
         )
+
+        if args.checkpoint_dir:
+            artifact = Path(args.checkpoint_dir) / f"chrom_pf{args.pos_freq}_{seed}.masks.pt"
+            artifact.parent.mkdir(parents=True, exist_ok=True)
+            torch.save({"train_indices": train_idx, "validation_indices": val_idx,
+                        "test_indices": test_idx, "test_masks": test_masks,
+                        "positions": [ch["positions"] for ch in chroms]}, artifact)
 
         # The explicit-LD pipeline is rebuilt and refitted on every chromosome --
         # that is exactly the per-cohort cost the learned bias is meant to avoid.
@@ -375,6 +400,8 @@ def run_chromosome(args, device: torch.device, out_dir: Path) -> None:
                 device, cfg.block_missing, cfg.block_len,
             )
 
+            if args.checkpoint_dir:
+                cfg.checkpoint_path = str(Path(args.checkpoint_dir) / f"chrom_pf{args.pos_freq}_{seed}_{arm}.pt")
             model = _model(cfg, device)
             started = time.time()
             fit = train_model(
@@ -436,16 +463,18 @@ def main() -> None:
         run_chromosome(args, device, out_dir)
 
     (out_dir / "config.json").write_text(json.dumps({
+        "evaluation_protocol": 2,
         "experiment": args.experiment,
         "device": device.type,
         "device_name": device_name,
         "torch_version": torch.__version__,
         "cuda_version": torch.version.cuda,
         "n_seeds": args.n_seeds,
+        "seed_start": args.seed_start,
         "windows": args.windows,
-        "window_epochs": WINDOW_EPOCHS,
+        "window_epochs": {int(n): args.epochs or WINDOW_EPOCHS.get(int(n), 150) for n in args.windows.split(",") if n},
         "window_batch": WINDOW_BATCH,
-        "use_amp": True,
+        "use_amp": device.type == "cuda",
         "chrom_sites": args.chrom_sites,
         "chrom_epochs": args.chrom_epochs,
         "n_chrom": args.n_chrom,
@@ -461,6 +490,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--out_dir", type=str, default="results_scale")
     p.add_argument("--device", type=str, default="")
     p.add_argument("--n_seeds", type=int, default=3)
+    p.add_argument("--seed_start", type=int, default=0)
+    p.add_argument("--checkpoint_dir", type=str, default="")
     p.add_argument("--windows", type=str, default="128,256,512,1024")
     p.add_argument("--epochs", type=int, default=0, help="0 = per-window default")
     p.add_argument("--chrom_sites", type=int, default=256)

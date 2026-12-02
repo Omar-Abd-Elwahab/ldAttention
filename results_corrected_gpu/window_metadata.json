@@ -1,0 +1,29 @@
+{
+  "validation_source_sha256": "69c2548b832390919dbbdf829d1cc50d6cd1f6a56b8937c68ac7e04ac0a93994",
+  "primary_spans": [
+    {
+      "seed": 0,
+      "span_bp": 56278.0
+    },
+    {
+      "seed": 1,
+      "span_bp": 25172.0
+    },
+    {
+      "seed": 2,
+      "span_bp": 43601.0
+    },
+    {
+      "seed": 3,
+      "span_bp": 21783.0
+    },
+    {
+      "seed": 4,
+      "span_bp": 45081.0
+    },
+    {
+      "seed": 5,
+      "span_bp": 43187.0
+    }
+  ]
+}

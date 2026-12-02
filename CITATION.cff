@@ -1,10 +1,10 @@
 cff-version: 1.2.0
 message: >-
   If you use this software, please cite it using the metadata below.
-  Prefer the peer-reviewed publication once it is available.
-title: "LDAttention: transformers as linkage-disequilibrium engines"
-version: "0.1.0"
-date-released: "2026-09-28"
+  Prefer the peer-reviewed article once it is available.
+title: "LDAttention: A transformer-based framework for linkage-disequilibrium-aware genomic analysis"
+version: "0.2.0"
+date-released: "2026-12-01"
 type: software
 authors:
   - family-names: Abdelwahab
@@ -14,34 +14,27 @@ authors:
     given-names: Davoud
     affiliation: "Université Laval"
 license: MIT
-doi: "10.5281/zenodo.23023658"
-identifiers:
-  - type: doi
-    value: "10.5281/zenodo.23023658"
-    description: "Version 0.1.0 archive on Zenodo"
-  - type: doi
-    value: "10.5281/zenodo.23023657"
-    description: "Concept DOI (all versions)"
+doi: "10.5281/zenodo.XXXXXXXX"
 repository-code: "https://github.com/Omar-Abd-Elwahab/ldAttention"
-url: "https://doi.org/10.5281/zenodo.23023658"
 abstract: >-
-  LDAttention is a locus-level transformer that learns linkage disequilibrium
-  through self-attention without a precomputed pairwise r² matrix. An optional
-  additive layer, LDAttentionBias, injects learned genomic-distance and
-  low-rank context terms into attention logits. This repository provides the
-  Python package, simulation-based evaluation protocol, baselines, reported
-  result tables, and figure-generation scripts accompanying a forthcoming
-  manuscript.
+  LDAttention is a reusable PyTorch attention layer that learns linkage
+  disequilibrium inside the model from genotypes and genomic positions,
+  without a reference panel or a precomputed r² matrix. The optional
+  LDAttentionBias layer adds a learned genomic-distance term and a symmetric
+  low-rank context term to the attention scores. The repository provides the
+  package, integration entry points for existing PyTorch pipelines, the
+  simulation validation protocol, explicit-LD comparators, per-seed results
+  and figure scripts for the accompanying article.
 keywords:
   - linkage disequilibrium
   - transformers
   - attention
-  - genotype imputation
+  - deep learning
   - genomics
-  - machine learning
+  - bioinformatics
 preferred-citation:
   type: article
-  title: "LDAttention: transformers as linkage-disequilibrium engines, a simulation proof of concept"
+  title: "LDAttention: A transformer-based framework for linkage-disequilibrium-aware genomic analysis"
   authors:
     - family-names: Abdelwahab
       given-names: Omar
@@ -49,6 +42,3 @@ preferred-citation:
       given-names: Davoud
   status: submitted
   year: 2026
-  notes: >-
-    Manuscript in preparation / under submission. Cite this software release
-    until the journal DOI is available; then prefer the published article.
