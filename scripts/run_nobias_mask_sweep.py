@@ -39,6 +39,8 @@ def main() -> None:
 
     out_dir = Path(args.out_dir)
     config = json.loads((out_dir / "config.json").read_text())
+    if config.get("evaluation_protocol", 1) < 2:
+        raise ValueError("Legacy sweep: rerun all arms into a new protocol-2 output directory before appending results")
     base = dict(config["base"])
     sweep = tuple(float(x) for x in config.get("mask_rate_sweep", [0.1, 0.3, 0.5, 0.7]))
     seeds = list(range(args.n_seeds))
@@ -96,3 +98,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

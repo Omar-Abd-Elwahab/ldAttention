@@ -1,182 +1,159 @@
 # LDAttention
 
-**Transformers as linkage-disequilibrium (LD) engines** — with an optional
-additive bias layer for stronger inductive structure.
+[![tests](https://github.com/Omar-Abd-Elwahab/ldAttention/actions/workflows/tests.yml/badge.svg)](https://github.com/Omar-Abd-Elwahab/ldAttention/actions/workflows/tests.yml)
 
-Standard genomic pipelines materialize LD as a cohort-specific pairwise \(r^2\)
-table. LDAttention instead uses dense self-attention over loci so locus-to-locus
-dependence can be learned directly from genotypes. An optional layer,
-`LDAttentionBias`, further augments attention logits with learned genomic-distance
-and low-rank context terms:
+**A transformer-based framework for linkage-disequilibrium-aware genomic analysis.**
 
+LDAttention is a reusable PyTorch attention layer that learns linkage disequilibrium (LD) directly inside the model, from genotypes and genomic positions. It needs no reference panel and no precomputed `r²` matrix. An optional layer, `LDAttentionBias`, adds a learned genomic-distance term and a symmetric low-rank context term to the attention scores.
+
+Conventional pipelines estimate LD first and then use it to select or weight the loci that a later model sees. LDAttention moves that step inside the model, so any AI-based pipeline that depends on LD can learn it jointly with its own objective, whether the task is imputation, association and fine-mapping, haplotype-aware representation learning or genomic prediction.
+
+![LDAttention framework](docs/figures/fig1_framework.png)
+
+## Add LDAttention to your own model
+
+Pick the entry point that matches how your pipeline is built. Full tensor shapes, masking rules and head placement are in **[docs/INTEGRATION.md](docs/INTEGRATION.md)**.
+
+| Your pipeline | Use | Import |
+|---|---|---|
+| Already uses `torch.nn.MultiheadAttention` | `LDAwareMultiheadAttention` (swap one module) | `from ldattention.integrations import LDAwareMultiheadAttention` |
+| Writes its own attention (e.g. `F.scaled_dot_product_attention`) | `LDAttentionBias` as the additive `attn_mask` | `from ldattention import LDAttentionBias` |
+| Needs a complete LD-aware attention sublayer | `LDAwareSelfAttention` | `from ldattention import LDAwareSelfAttention` |
+| Needs a full encoder to attach task heads to | `LDAwareEncoder` | `from ldattention import LDAwareEncoder` |
+
+```python
+from ldattention.integrations import LDAwareMultiheadAttention
+
+layer = LDAwareMultiheadAttention(embed_dim=128, num_heads=8, genotype_rank=32)
+out, _ = layer(x, positions)          # x [B, L, 128], positions [B, L] in [0, 1]
 ```
-softmax(QKᵀ / √d + B_distance + B_genotype)
-```
-
-This repository is the companion software and result archive for a forthcoming
-manuscript (simulation proof of concept). Genotype recovery under block
-missingness is the evaluation *probe*, not a claim of production imputation
-performance.
-
-<p align="center">
-  <img src="docs/figures/architecture.png" alt="LDAttention and optional LDAttentionBias" width="720">
-</p>
-
-<p align="center"><em>Figure 1. LDAttention uses standard scaled dot-product attention as a learned LD representation. LDAttentionBias adds distance and genotype-context terms to the logits.</em></p>
-
----
-
-## Key results (simulations)
-
-Primary protocol: **128 SNPs × 1,000 people**, msprime coalescent, MAF ≥ 5%,
-GBS-like **block missingness** (`block_len = 8`), **6 seeds**. Equal-budget
-window scaling uses **128–1024 SNPs**, **3 seeds**, **300 epochs**. Every number
-is held-out exact genotype accuracy on the **same masked entries** for every method.
-
-<p align="center">
-  <img src="docs/figures/head_to_head.png" alt="Head-to-head accuracy at 1000 and 200 people" width="860">
-</p>
-
-| Method | 1,000 people | 200 people |
-|---|---:|---:|
-| **LDAttention + Bias** | **98.95% ± 0.37** | **94.6% ± 0.8** |
-| LDAttention (no bias) | 98.88% ± 0.48 | 92.6% ± 1.6 |
-| Explicit LD (all partners) | 97.15% ± 1.37 | 92.0% ± 2.1 |
-| Explicit LD (top-8 \(r^2\)) | 94.23% ± 2.29 | 90.2% ± 1.4 |
-| Majority genotype | 68.99% ± 4.33 | 65.8% ± 3.5 |
-
-Under equal training budgets from 128 to 1024 SNPs, LDAttention+Bias stays in a
-near-ceiling band (**98.3%–99.0%**) and leads the strongest sparse baseline
-(top-64 partners) by about **+2.9 to +3.4** percentage points at every length
-(`results_scale/window_equal/`).
-
-<p align="center">
-  <img src="docs/figures/window_scaling.png" alt="Equal-budget window scaling" width="720">
-</p>
-
-<p align="center">
-  <img src="docs/figures/robustness.png" alt="Accuracy vs missingness and MAF" width="820">
-</p>
-
-<p align="center"><em>Figure 4. Missingness sweep (10–70%) now includes LDAttention and LDAttention+Bias; MAF strata on the right.</em></p>
-
-Learned attention correlates with empirical training-set \(r^2\)
-(\(r = 0.558 \pm 0.097\) with the bias layer; \(r^2\) is never a model input).
-
----
-
-## Install
-
-Python 3.10+ (reported sweeps used 3.12). A CUDA GPU is recommended for the
-full experiment suite.
-
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[exp,dev]"
-python -m pytest tests/
-python scripts/train_imputation.py --epochs 5
-```
-
-### Drop-in use
 
 ```python
 import torch.nn.functional as F
 from ldattention import LDAttentionBias
 
-ld_bias = LDAttentionBias(hidden_dim=256, num_heads=8)
-bias = ld_bias(positions, token_embeddings=x)   # [B, H, L, L]
+ld_bias = LDAttentionBias(hidden_dim=128, num_heads=8, genotype_rank=32)
+bias = ld_bias(positions, token_embeddings=x)        # [B, H, L, L]
 out = F.scaled_dot_product_attention(q, k, v, attn_mask=bias)
 ```
 
 ```python
-from ldattention.integrations import LDAwareMultiheadAttention
+from ldattention import LDAwareEncoder
 
-layer = LDAwareMultiheadAttention(embed_dim=256, num_heads=8)
-out, attn = layer(x, positions)
+encoder = LDAwareEncoder(hidden_dim=128, num_heads=8, num_layers=4, dropout=0.0, genotype_rank=32)
+hidden, _ = encoder(x, positions)     # one contextual representation per locus
+logits = task_head(hidden)            # attach your own head and loss
 ```
 
----
+[`examples/minimal_integration.py`](examples/minimal_integration.py) wires the encoder to a per-locus head and a pooled per-individual head and runs one training step on random tensors.
 
-## Reproduce the reported results
+**Naming.** The manuscript calls the second bias term the *context* term. In the code it is controlled by `use_genotype_bias` and `genotype_rank`, and the context-only ablation is labelled `genotype_only` in the results files.
+
+**Settings used in the manuscript.** The package defaults are lighter than the validated configuration. To reproduce the manuscript model, use:
+
+| Setting | Manuscript | Package default |
+|---|---:|---:|
+| `hidden_dim` | 128 | 256 (`LDAwareImputationModel`) |
+| `num_heads` / `num_layers` | 8 / 4 | 8 / 4 |
+| `genotype_rank` (context rank) | 32 | 16 |
+| `dropout` | 0.0 | 0.1 |
+| `position_frequencies` | 16 | 0 |
+| `num_distance_buckets` | 64 (10⁻⁴ to 1) | 64 (10⁻⁴ to 1) |
+| `input_dim` | 3 (two allele channels + missingness flag) | 2 |
+
+```python
+from ldattention import LDAwareImputationModel
+
+model = LDAwareImputationModel(
+    input_dim=3, hidden_dim=128, num_heads=8, num_layers=4, dropout=0.0,
+    genotype_rank=32, position_frequencies=16,
+    use_distance_bias=True, use_genotype_bias=True,
+)
+```
+
+## Results
+
+All results come from coalescent simulations (msprime; one population; common SNPs with MAF ≥ 5%) with blockwise masked-genotype recovery as the validation task. Every method is scored on the same hidden entries within each seed. Values are mean ± sample SD across seeds. The complete per-seed outputs are in [`results_corrected_gpu/`](results_corrected_gpu/).
+
+**LDAttention outperforms explicit-LD pipelines without an LD matrix** (128 SNPs, 1,000 individuals, six seeds):
+
+| Method | Exact accuracy | Advantage over explicit LD, all partners |
+|---|---:|---:|
+| **LDAttention + LDAttentionBias** | **99.00 ± 0.42%** | **+1.83 ± 1.11 pp (6/6 seeds)** |
+| LDAttention | 98.88 ± 0.54% | +1.71 ± 0.97 pp (6/6 seeds) |
+| Explicit LD, all 127 partners | 97.17 ± 1.49% | – |
+| Explicit LD, top-8 partners | 94.26 ± 2.52% | – |
+| Modal genotype (no LD) | 68.99 ± 4.75% | – |
+
+![Primary comparison](docs/figures/fig2_primary.png)
+
+**The advantage grows where LD-based inference is hardest.**
+
+- *Small cohorts:* with 200 individuals, 94.77 ± 1.46% versus 91.84 ± 2.37% for the all-partner explicit-LD pipeline (+2.93 ± 0.92 pp, every seed).
+- *Long windows:* across 128–1,024 SNPs, LDAttention + LDAttentionBias stays at 98.43–99.02%, about three points above top-64 explicit-LD selection at every length (+3.11 ± 0.22 pp at 1,024 SNPs; 12/12 comparisons).
+- *Novel haplotypes:* at 1,024 SNPs, 96.5% of test individuals carry a genotype pattern never seen in training, and LDAttention still recovers 98.64 ± 0.24% of their hidden genotypes.
+- *Heavy missingness:* with 70% of genotypes hidden, 95.26 ± 1.96% versus 91.64 ± 3.40% (+3.62 ± 1.54 pp, every seed), using the same trained model at every missingness rate.
+- *Several regions, one model:* a single model trained jointly on four independent 256-SNP segments reaches 98.83 ± 0.21% on held-out individuals, versus 93.80 ± 0.59% for explicit-LD regression refitted on each segment (+5.03 ± 0.42 pp; 12/12 comparisons).
+
+![Scaling and generalization](docs/figures/fig3_scaling.png)
+
+![Robustness](docs/figures/fig4_robustness.png)
+
+**Learned attention reflects empirical LD.** On unseen individuals, mean attention correlates with training-set `r²` at r = 0.534 ± 0.123, compared with 0.289 ± 0.048 for genomic distance alone. The LDAttentionBias matrix reaches r = 0.682 ± 0.048. `r²` is never a model input.
+
+![Attention and LD](docs/figures/fig5_structure.png)
+
+**Compact and practical.** The fitted model with LDAttentionBias is about 3.8 MB at every window length, whereas the explicit-LD pipeline at 1,024 SNPs needs about 11.3 MB, mostly for its quadratic LD matrix. The context term is folded into the query and key vectors, and the distance term is computed once per cohort, so the biased layer stays compatible with PyTorch's fused attention kernels. Training took 1.35 ± 0.04 minutes at 128 SNPs and 22.65 ± 0.05 minutes at 1,024 SNPs on a consumer RTX 2060 GPU.
+
+## Install
+
+Python 3.10+ and PyTorch 2.3+ are required. Install the PyTorch build for your hardware first.
 
 ```bash
-# Primary 128-SNP sweep (writes results_large/)
-python scripts/run_experiments.py --device cuda --use_msprime \
-    --block_missing --n_sites 128 --n_haplotypes 2000 --n_seeds 6 \
-    --skip_population --skip_budget --out_dir results_large
-
-# Saturated explicit-LD control on the same splits and masks
-python scripts/strong_baseline_pass.py --results results_large --device cuda
-
-# Optional: re-score LDAttention (no bias) across mask rates for Figure 4A
-python scripts/run_nobias_mask_sweep.py --device cuda --out_dir results_large
-
-# Equal-budget window scaling (128–1024 SNPs)
-python scripts/run_scale_experiments.py --experiment window --device cuda
-
-python scripts/make_figures.py
-python scripts/make_scale_figures.py
+python -m venv .venv
+# activate .venv for your platform
+python -m pip install -e ".[exp,dev]"
+python -m pytest tests/
+python examples/minimal_integration.py
 ```
+
+The recorded environment (Python 3.12, PyTorch 2.11.0+cu128, CUDA 12.8, NumPy 2.5.4, msprime 1.4.4, NVIDIA RTX 2060) passed all 32 tests, including eight CUDA tests. Without a GPU the eight CUDA tests are skipped; the CPU suite, the example and the reproduction of `analysis_summary.json` run on every push.
+
+## Reproduce the manuscript
+
+```bash
+python scripts/rerun_corrected_full.py      # all neural models and explicit-LD controls (many hours on one GPU)
+python scripts/run_capacity_control.py      # parameter-matched control models
+python scripts/summarize_corrected.py       # results_corrected_gpu/analysis_summary.json
+python scripts/make_manuscript_figures.py results_corrected_gpu/analysis_summary.json \
+    docs/figures/architecture.png results_corrected_gpu/figures/structure.png docs/figures
+```
+
+To regenerate only the summaries and figures from the supplied results, run the last two commands; the continuous-integration workflow does this on every push and checks that `analysis_summary.json` is reproduced. Evaluation masks are in `results_corrected_gpu/checkpoints/`, and the weights of every reported model (99 checkpoints) are attached to the [v0.2.0 release](https://github.com/Omar-Abd-Elwahab/ldAttention/releases/tag/v0.2.0) as `ldattention_v0.2.0_checkpoints.zip`; unzip it inside `results_corrected_gpu/`.
 
 | Path | Contents |
 |---|---|
-| [`results_large/`](results_large/) | Primary 128-SNP tables, mask-rate sweep, strong baseline |
-| [`results_scale/window_equal/`](results_scale/window_equal/) | Equal-budget window scaling (reported) |
-| [`docs/figures/`](docs/figures/) | Publication figures used in the README |
+| `ldattention/` | `LDAttentionBias`, LD-aware attention, encoder, integrations, validation task |
+| `docs/INTEGRATION.md`, `examples/` | Integration guide and runnable example |
+| `scripts/` | Experiment runners, controls, summaries, timing and figures |
+| `tests/` | Unit and regression tests (CPU and CUDA) |
+| `results_corrected_gpu/` | Per-seed results, analysis summary, manifests and validation records |
+| `docs/EVALUATION_CORRECTIONS.md` | Evaluation protocol and corrections relative to v0.1.x |
 
----
+Results from v0.1.x used an earlier evaluation protocol and are superseded by this release; they remain available in the v0.1.1 tag and its Zenodo archive.
 
-## Repository layout
+## Scope
 
-```
-ldattention/                 Python package (bias, encoder, baselines, metrics)
-scripts/                     Experiment runners and figure builders
-tests/                       Symmetry / shape / metric checks
-docs/figures/                README / manuscript figures
-results_large/               Primary reported sweep
-results_scale/               Window and chromosome-scale experiments
-LICENSE                      MIT
-CITATION.cff                 Software citation metadata
-```
-
----
+The validation used simulated data from one neutral population, common biallelic SNPs, phased inputs and blockwise masking. LDAttention is designed to be trained on the cohort and task at hand; fitted weights are not distributed as pretrained models. Applications to real panels, rare variants and downstream tasks such as association or genomic prediction should be trained and validated for that task.
 
 ## Citation
 
-A manuscript is in preparation / under submission. **Prefer the peer-reviewed
-article once it is available.** Until then, cite this software release
-(see [`CITATION.cff`](CITATION.cff)):
+Please cite the article once published:
 
-```bibtex
-@software{ldattention2026,
-  title        = {LDAttention: transformers as linkage-disequilibrium engines},
-  author       = {Abdelwahab, Omar and Torkamaneh, Davoud},
-  year         = {2026},
-  version      = {0.1.0},
-  publisher    = {Zenodo},
-  doi          = {10.5281/zenodo.23023658},
-  url          = {https://doi.org/10.5281/zenodo.23023658},
-  note         = {MIT License. Manuscript forthcoming.}
-}
-```
+> Abdelwahab O, Torkamaneh D. LDAttention: A transformer-based framework for linkage-disequilibrium-aware genomic analysis. (2026, submitted)
 
-Archived release: [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23023658.svg)](https://doi.org/10.5281/zenodo.23023658)
-([concept DOI](https://doi.org/10.5281/zenodo.23023657) resolves to the latest version).
-
----
+and this software release (see [`CITATION.cff`](CITATION.cff)): DOI `10.5281/zenodo.XXXXXXXX` (v0.2.0).
 
 ## License
 
-[MIT](LICENSE) — free to use, modify, and redistribute with attribution.
-This is a reuse-friendly license suitable for accompanying a journal submission;
-it does not imply that the manuscript itself is under MIT (manuscript text and
-figures for publication remain under the journal / preprint terms).
-
----
-
-## Status
-
-Proof-of-concept research software. Simulated data only; not a production
-genotype-imputation package. External validation on real panels and downstream
-tasks beyond the masking probe are planned next steps.
+[MIT](LICENSE).

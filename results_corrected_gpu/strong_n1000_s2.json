@@ -1,0 +1,42 @@
+[
+  {
+    "seed": 2,
+    "mask_rate": 0.1,
+    "top_k": 127,
+    "epochs": 600,
+    "accuracy": 0.9840381145477295,
+    "accuracy_maf_low": 0.987868070602417,
+    "accuracy_maf_mid": 0.9845667481422424,
+    "accuracy_maf_high": 0.9730783104896545
+  },
+  {
+    "seed": 2,
+    "mask_rate": 0.3,
+    "top_k": 127,
+    "epochs": 600,
+    "accuracy": 0.978613018989563,
+    "accuracy_maf_low": 0.9865477681159973,
+    "accuracy_maf_mid": 0.9790803790092468,
+    "accuracy_maf_high": 0.9569268226623535
+  },
+  {
+    "seed": 2,
+    "mask_rate": 0.5,
+    "top_k": 127,
+    "epochs": 600,
+    "accuracy": 0.9609591364860535,
+    "accuracy_maf_low": 0.981170117855072,
+    "accuracy_maf_mid": 0.9562050104141235,
+    "accuracy_maf_high": 0.9173301458358765
+  },
+  {
+    "seed": 2,
+    "mask_rate": 0.7,
+    "top_k": 127,
+    "epochs": 600,
+    "accuracy": 0.9289200901985168,
+    "accuracy_maf_low": 0.9660281538963318,
+    "accuracy_maf_mid": 0.9172289967536926,
+    "accuracy_maf_high": 0.8539834022521973
+  }
+]

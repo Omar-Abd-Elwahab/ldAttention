@@ -108,17 +108,18 @@ def bench_window(L: int, n_ind: int, device: torch.device) -> dict:
         gen = torch.Generator(device=device).manual_seed(0)
         reg = LDRegressionBaseline(partners, device=device, epochs=1)
 
-        def one_epoch(reg=reg, gen=gen) -> None:
+        def one_epoch(reg=reg, gen=gen, train=train) -> None:
             reg.fit(train["features"], train["labels"], 0.3, gen,
                     batch_size=batch, block_missing=True, block_len=8)
 
-        torch.cuda.reset_peak_memory_stats()
+        if device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats()
         per_epoch = _time(one_epoch, repeats=3)
         row[f"{tag}_fit_epoch_s"] = per_epoch
         row[f"{tag}_fit_total_s"] = per_epoch * BASELINE_EPOCHS
-        row[f"{tag}_fit_peak_gb"] = torch.cuda.max_memory_allocated() / 2**30
+        row[f"{tag}_fit_peak_gb"] = torch.cuda.max_memory_allocated() / 2**30 if device.type == "cuda" else None
         row[f"{tag}_infer_s"] = _time(
-            lambda reg=reg: reg.score(test["features"], test["labels"], masks), repeats=3
+            lambda reg=reg, test=test: reg.score(test["features"], test["labels"], masks), repeats=3
         )
         row[f"{tag}_artifact_bytes"] = int(
             reg.weight.numel() * 4 + reg.bias.numel() * 4 + partners.nbytes + r2.nbytes
@@ -128,7 +129,7 @@ def bench_window(L: int, n_ind: int, device: torch.device) -> dict:
 
     # ---- majority genotype ---------------------------------------------------
     row["majority_fit_infer_s"] = _time(
-        lambda: majority_baseline(train["labels"], test["labels"], masks), repeats=3
+        lambda train=train, test=test: majority_baseline(train["labels"], test["labels"], masks), repeats=3
     )
     row["majority_artifact_bytes"] = L * 8
 
@@ -152,7 +153,7 @@ def bench_window(L: int, n_ind: int, device: torch.device) -> dict:
         amp_on = USE_AMP and device.type == "cuda"
         scaler = torch.amp.GradScaler("cuda", enabled=amp_on)
 
-        def one_step(model=model, opt=opt, gen=gen, scaler=scaler) -> None:
+        def one_step(model=model, opt=opt, gen=gen, scaler=scaler, feats=feats, pos=pos, labels=labels, amp_on=amp_on) -> None:
             idx = torch.randperm(n_train, generator=gen, device=device)[:batch]
             f2, p2, y = feats[idx], pos[idx], labels[idx]
             mask = sample_mask(f2.shape[0], L, 0.3, gen, device, True, 8)
@@ -167,20 +168,22 @@ def bench_window(L: int, n_ind: int, device: torch.device) -> dict:
             scaler.step(opt)
             scaler.update()
 
-        torch.cuda.reset_peak_memory_stats()
+        if device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats()
         per_step = _time(one_step, repeats=10, warmup=3)
         steps_per_epoch = int(np.ceil(n_train / batch))
         row[f"{tag}_train_step_s"] = per_step
         row[f"{tag}_train_epoch_s"] = per_step * steps_per_epoch
         row[f"{tag}_train_total_s"] = per_step * steps_per_epoch * epochs
-        row[f"{tag}_train_peak_gb"] = torch.cuda.max_memory_allocated() / 2**30
+        row[f"{tag}_train_peak_gb"] = torch.cuda.max_memory_allocated() / 2**30 if device.type == "cuda" else None
 
-        torch.cuda.reset_peak_memory_stats()
+        if device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats()
         row[f"{tag}_infer_s"] = _time(
-            lambda model=model: evaluate_model(model, test, masks, cfg, use_population=False),
+            lambda model=model, test=test: evaluate_model(model, test, masks, cfg, use_population=False),
             repeats=3,
         )
-        row[f"{tag}_infer_peak_gb"] = torch.cuda.max_memory_allocated() / 2**30
+        row[f"{tag}_infer_peak_gb"] = torch.cuda.max_memory_allocated() / 2**30 if device.type == "cuda" else None
 
         del model, opt
         torch.cuda.empty_cache()
@@ -214,7 +217,7 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"device": name, "n_individuals": args.n_individuals,
                                "sweep_epochs": SWEEP_EPOCHS, "sweep_batch": SWEEP_BATCH,
-                               "baseline_epochs": BASELINE_EPOCHS, "use_amp": USE_AMP,
+                               "baseline_epochs": BASELINE_EPOCHS, "use_amp": USE_AMP and device.type == "cuda",
                                "rows": rows}, indent=2))
     print(f"[done] {out.resolve()}")
 

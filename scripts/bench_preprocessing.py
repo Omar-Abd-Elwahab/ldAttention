@@ -68,7 +68,7 @@ def explicit_r2_numpy(haplotypes: np.ndarray) -> np.ndarray:
 
 def explicit_r2_torch(haplotypes: torch.Tensor) -> torch.Tensor:
     h = haplotypes - haplotypes.mean(dim=0, keepdim=True)
-    h = h / (h.std(dim=0) + 1e-12)
+    h = h / (h.std(dim=0, correction=0) + 1e-12)
     corr = (h.T @ h) / h.shape[0]
     return corr**2
 
@@ -100,7 +100,7 @@ def bench_length(
     embeddings = torch.randn(batch_size, seq_len, hidden_dim, device=device)
 
     @torch.no_grad()
-    def one_bias_batch() -> None:
+    def one_bias_batch(bias=bias, positions=positions, embeddings=embeddings) -> None:
         bias(positions, embeddings)
 
     try:

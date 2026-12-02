@@ -1,0 +1,12 @@
+[
+  {
+    "seed": 0,
+    "mask_rate": 0.3,
+    "top_k": 127,
+    "epochs": 600,
+    "accuracy": 0.9417883157730103,
+    "accuracy_maf_low": 0.9525479078292847,
+    "accuracy_maf_mid": 0.9394153952598572,
+    "accuracy_maf_high": 0.9372474551200867
+  }
+]

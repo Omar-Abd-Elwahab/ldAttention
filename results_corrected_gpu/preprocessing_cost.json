@@ -1,0 +1,94 @@
+{
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "settings": {
+    "out": "E:\\ldAttention\\results_corrected_gpu\\preprocessing_cost.json",
+    "lengths": [
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+    ],
+    "n_haplotypes": 2000,
+    "batch_size": 16,
+    "hidden_dim": 128,
+    "num_heads": 8,
+    "repeats": 5
+  },
+  "rows": [
+    {
+      "seq_len": 64,
+      "n_haplotypes": 2000,
+      "n_individuals": 1000,
+      "explicit_r2_cpu_s": 0.001135500002419576,
+      "explicit_r2_gpu_s": 0.0005358999987947755,
+      "ld_bias_batch_s": 0.0006301000030362047,
+      "ld_bias_epoch_s": 0.0396963001912809,
+      "model_plain_s": 0.0020491000032052398,
+      "model_ldaware_s": 0.003896100002748426,
+      "ld_overhead_pct": 90.13713321234079
+    },
+    {
+      "seq_len": 128,
+      "n_haplotypes": 2000,
+      "n_individuals": 1000,
+      "explicit_r2_cpu_s": 0.004509699996560812,
+      "explicit_r2_gpu_s": 0.0006513999978778884,
+      "ld_bias_batch_s": 0.0009418999979970977,
+      "ld_bias_epoch_s": 0.05933969987381715,
+      "model_plain_s": 0.0022023999990778975,
+      "model_ldaware_s": 0.0032372000059694983,
+      "ld_overhead_pct": 46.98510748841498
+    },
+    {
+      "seq_len": 256,
+      "n_haplotypes": 2000,
+      "n_individuals": 1000,
+      "explicit_r2_cpu_s": 0.009869900000921916,
+      "explicit_r2_gpu_s": 0.000483600000734441,
+      "ld_bias_batch_s": 0.0014168999987305142,
+      "ld_bias_epoch_s": 0.0892646999200224,
+      "model_plain_s": 0.0020259000011719763,
+      "model_ldaware_s": 0.00294469999789726,
+      "ld_overhead_pct": 45.35268257040135
+    },
+    {
+      "seq_len": 512,
+      "n_haplotypes": 2000,
+      "n_individuals": 1000,
+      "explicit_r2_cpu_s": 0.023508999998739455,
+      "explicit_r2_gpu_s": 0.0005004000049666502,
+      "ld_bias_batch_s": 0.004766199999721721,
+      "ld_bias_epoch_s": 0.3002705999824684,
+      "model_plain_s": 0.0038541999965673313,
+      "model_ldaware_s": 0.006550400001287926,
+      "ld_overhead_pct": 69.95485462928528
+    },
+    {
+      "seq_len": 1024,
+      "n_haplotypes": 2000,
+      "n_individuals": 1000,
+      "explicit_r2_cpu_s": 0.06950499999948079,
+      "explicit_r2_gpu_s": 0.0010353000034228899,
+      "ld_bias_batch_s": 0.018236899995827116,
+      "ld_bias_epoch_s": 1.1489246997371083,
+      "model_plain_s": 0.010893700004089624,
+      "model_ldaware_s": 0.022117000000434928,
+      "ld_overhead_pct": 103.02560188119689
+    },
+    {
+      "seq_len": 2048,
+      "n_haplotypes": 2000,
+      "n_individuals": 1000,
+      "explicit_r2_cpu_s": 0.21970110000256682,
+      "explicit_r2_gpu_s": 0.0033269999985350296,
+      "ld_bias_batch_s": 0.45359820000157924,
+      "ld_bias_epoch_s": 28.576686600099492,
+      "model_plain_s": 0.03886659999989206,
+      "model_ldaware_s": 0.07787110000208486,
+      "ld_overhead_pct": 100.35480335892801
+    }
+  ]
+}

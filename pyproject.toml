@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ldattention"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reusable LD-aware attention for genomic transformers."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -21,7 +21,7 @@ keywords = [
   "genotype-imputation",
 ]
 dependencies = [
-  "torch>=2.2",
+  "torch>=2.3",
   "numpy>=1.24",
   "pyyaml>=6.0",
 ]

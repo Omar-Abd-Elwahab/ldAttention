@@ -1,0 +1,9 @@
+{
+  "tests_passed": 32,
+  "seconds": 24.5,
+  "scope": "Core CPU/CUDA and evaluation regression suite after driver restart",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "driver": "621.01",
+  "capacity_helper_smoke": "946819 parameters; CPU forward/backward passed"
+}
